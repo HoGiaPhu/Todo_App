@@ -31,6 +31,7 @@ export default function Sidebar({
 
   const handleAddProject = async (e: React.FormEvent) => {
     e.preventDefault();
+
     const validationError = validateProjectName(projectName);
     if (validationError) {
       setError(validationError);
@@ -40,7 +41,7 @@ export default function Sidebar({
     setIsSubmitting(true);
     setError(null);
     try {
-      await onAddProject(projectName);
+      await onAddProject(projectName.trim());
       setProjectName("");
       setIsAdding(false);
     } catch (err) {
@@ -53,13 +54,9 @@ export default function Sidebar({
     }
   };
 
-  const handleDeleteProject = async (projectId: string, projectName: string) => {
+  const handleDeleteProject = async (projectId: string, name: string) => {
     if (deletingId) return;
-    if (
-      !window.confirm(
-        `Xoá dự án "${projectName}"? Công việc sẽ chuyển về Inbox.`
-      )
-    ) {
+    if (!window.confirm(`Xoá dự án "${name}"? Công việc sẽ chuyển về Inbox.`)) {
       return;
     }
 
@@ -67,34 +64,38 @@ export default function Sidebar({
     try {
       await onDeleteProject(projectId);
     } catch {
-      // Lỗi đã được xử lý ở TodoApp qua onError
+      // Error is already surfaced through TodoApp.
     } finally {
       setDeletingId(null);
     }
   };
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-stone-50 md:w-64">
-      <div className="border-b border-stone-200 p-5">
+    <aside className="flex w-full shrink-0 flex-col border-b border-stone-200 bg-stone-50 md:min-h-screen md:w-64 md:border-b-0 md:border-r">
+      <div className="border-b border-stone-200 p-4 sm:p-5">
         <h1 className="text-lg font-semibold text-stone-800">Todo List</h1>
         <p className="mt-0.5 text-xs text-stone-500">Quản lý công việc</p>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-3">
+      <nav className="max-h-72 flex-1 overflow-y-auto p-3 md:max-h-none">
         <button
           type="button"
           onClick={() => onViewChange(null)}
           className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
             activeView === null
-              ? "bg-earth-100 text-earth-800 font-medium"
+              ? "bg-earth-100 font-medium text-earth-800"
               : "text-stone-700 hover:bg-stone-100"
           }`}
         >
-          <span className="flex items-center gap-2">
-            <span className="text-base">📥</span>
-            Inbox
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="text-base" aria-hidden="true">
+              📥
+            </span>
+            <span className="truncate">Inbox</span>
           </span>
-          <span className="text-xs text-stone-400">{taskCounts.inbox}</span>
+          <span className="ml-2 shrink-0 text-xs text-stone-400">
+            {taskCounts.inbox}
+          </span>
         </button>
 
         <div className="mt-4">
@@ -138,24 +139,24 @@ export default function Sidebar({
 
           <ul className="space-y-0.5">
             {projects.map((project) => (
-              <li key={project.id} className="group flex items-center">
+              <li key={project.id} className="group flex min-w-0 items-center">
                 <button
                   type="button"
                   onClick={() => onViewChange(project.id)}
-                  className={`flex flex-1 items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                  className={`flex min-w-0 flex-1 items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
                     activeView === project.id
-                      ? "bg-earth-100 text-earth-800 font-medium"
+                      ? "bg-earth-100 font-medium text-earth-800"
                       : "text-stone-700 hover:bg-stone-100"
                   }`}
                 >
-                  <span className="flex items-center gap-2 truncate">
+                  <span className="flex min-w-0 items-center gap-2">
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: project.color ?? "#8b7355" }}
                     />
                     <span className="truncate">{project.name}</span>
                   </span>
-                  <span className="ml-2 text-xs text-stone-400">
+                  <span className="ml-2 shrink-0 text-xs text-stone-400">
                     {taskCounts.byProject[project.id] ?? 0}
                   </span>
                 </button>

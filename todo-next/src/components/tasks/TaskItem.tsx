@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import PriorityBadge from "@/components/ui/PriorityBadge";
-import { validateTitle } from "@/lib/validation";
+import {
+  validateDescription,
+  validateDueDate,
+  validatePriority,
+  validateTitle,
+} from "@/lib/validation";
 import type { Task } from "@/types";
 
 interface TaskItemProps {
@@ -42,13 +47,26 @@ export default function TaskItem({
   const isBusy = !!pendingAction || isSaving;
 
   const handleSave = async () => {
-    const validationError = validateTitle(title);
-    if (validationError) {
-      setError(validationError);
+    const titleError = validateTitle(title);
+    if (titleError) {
+      setError(titleError);
       return;
     }
-    if (!dueDate) {
-      setError("Vui lòng chọn ngày hết hạn");
+
+    const descriptionError = validateDescription(description);
+    if (descriptionError) {
+      setError(descriptionError);
+      return;
+    }
+
+    if (!validatePriority(priority)) {
+      setError("Ưu tiên không hợp lệ");
+      return;
+    }
+
+    const dueDateError = validateDueDate(dueDate);
+    if (dueDateError) {
+      setError(dueDateError);
       return;
     }
 
@@ -56,16 +74,14 @@ export default function TaskItem({
     setError(null);
     try {
       await onUpdate(task.id, {
-        title,
-        description,
+        title: title.trim(),
+        description: description.trim(),
         priority,
-        dueDate: dueDate ? new Date(dueDate) : null,
+        dueDate: new Date(`${dueDate}T00:00:00`),
       });
       setIsEditing(false);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Không thể lưu thay đổi"
-      );
+      setError(err instanceof Error ? err.message : "Không thể lưu thay đổi");
     } finally {
       setIsSaving(false);
     }
@@ -87,7 +103,7 @@ export default function TaskItem({
 
   return (
     <li
-      className={`group rounded-xl border border-stone-200 bg-white p-4 transition hover:border-stone-300 hover:shadow-sm ${
+      className={`group rounded-xl border border-stone-200 bg-white p-3 transition hover:border-stone-300 hover:shadow-sm sm:p-4 ${
         task.completed ? "opacity-60" : ""
       } ${pendingAction === "delete" ? "pointer-events-none opacity-40" : ""}`}
     >
@@ -139,19 +155,23 @@ export default function TaskItem({
               />
               <textarea
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="Mô tả (tuỳ chọn)"
                 rows={2}
+                maxLength={500}
                 className="w-full resize-none rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 focus:border-earth-500 focus:outline-none"
                 disabled={isSaving}
               />
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <select
                   value={priority}
                   onChange={(e) =>
                     setPriority(Number(e.target.value) as Task["priority"])
                   }
-                  className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+                  className="min-w-0 rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
                   disabled={isSaving}
                 >
                   <option value={1}>Ưu tiên 1</option>
@@ -162,13 +182,16 @@ export default function TaskItem({
                 <input
                   type="date"
                   value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+                  onChange={(e) => {
+                    setDueDate(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  className="min-w-0 rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
                   disabled={isSaving}
                 />
               </div>
               {error && <p className="text-sm text-priority-1">{error}</p>}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleSave}
@@ -189,9 +212,9 @@ export default function TaskItem({
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`text-stone-800 ${
+                  className={`break-words text-stone-800 ${
                     task.completed ? "line-through text-stone-500" : ""
                   }`}
                 >
@@ -200,7 +223,9 @@ export default function TaskItem({
                 <PriorityBadge priority={task.priority} />
               </div>
               {task.description && (
-                <p className="mt-1 text-sm text-stone-500">{task.description}</p>
+                <p className="mt-1 break-words text-sm text-stone-500">
+                  {task.description}
+                </p>
               )}
               {task.dueDate && (
                 <p className="mt-1 text-xs text-stone-400">
@@ -212,7 +237,7 @@ export default function TaskItem({
         </div>
 
         {!isEditing && (
-          <div className="flex shrink-0 gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100">
+          <div className="flex shrink-0 flex-col gap-1 opacity-100 transition sm:flex-row md:opacity-0 md:group-hover:opacity-100">
             <button
               type="button"
               onClick={() => setIsEditing(true)}

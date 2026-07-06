@@ -44,9 +44,11 @@ export default function TaskList({
   if (listState === "no-results") {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-stone-500">Không tìm thấy công việc phù hợp</p>
+        <p className="text-stone-500">
+          Không tìm thấy công việc phù hợp
+        </p>
         <p className="mt-1 text-sm text-stone-400">
-          Thử đổi từ khóa tìm kiếm hoặc bộ lọc trạng thái
+          Thử đổi từ khoá tìm kiếm hoặc bộ lọc trạng thái
         </p>
       </div>
     );

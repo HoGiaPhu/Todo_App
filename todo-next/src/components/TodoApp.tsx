@@ -8,7 +8,11 @@ import TaskList, { type TaskListState } from "@/components/tasks/TaskList";
 import AlertBanner from "@/components/ui/AlertBanner";
 import { useGuestUser } from "@/hooks/useGuestUser";
 import { getFirestoreErrorMessage } from "@/lib/errors";
-import { validatePriority, validateTitle } from "@/lib/validation";
+import {
+  validateDueDate,
+  validatePriority,
+  validateTitle,
+} from "@/lib/validation";
 import {
   createProject,
   deleteProject,
@@ -44,8 +48,6 @@ export default function TodoApp() {
 
   useEffect(() => {
     if (!userId) return;
-
-    setIsLoading(true);
 
     const unsubTasks = subscribeTasks(
       userId,
@@ -150,13 +152,19 @@ export default function TodoApp() {
         return;
       }
 
+      const dueDateError = validateDueDate(data.dueDate);
+      if (dueDateError) {
+        setError(dueDateError);
+        return;
+      }
+
       setIsSubmitting(true);
       setError(null);
       try {
         await createTask({
-          title: data.title,
+          title: data.title.trim(),
           priority: data.priority,
-          dueDate: data.dueDate ? new Date(data.dueDate) : null,
+          dueDate: new Date(`${data.dueDate}T00:00:00`),
           projectId: activeView ?? undefined,
           userId,
         });
@@ -190,9 +198,7 @@ export default function TodoApp() {
     async (id: string, data: Partial<Task>) => {
       if (data.title !== undefined) {
         const validationError = validateTitle(data.title);
-        if (validationError) {
-          throw new Error(validationError);
-        }
+        if (validationError) throw new Error(validationError);
       }
       await updateTask(id, data);
     },
@@ -219,7 +225,7 @@ export default function TodoApp() {
   const handleAddProject = useCallback(
     async (name: string) => {
       if (!userId) return;
-      await createProject(name, userId);
+      await createProject(name.trim(), userId);
     },
     [userId]
   );
@@ -251,7 +257,7 @@ export default function TodoApp() {
   }
 
   return (
-    <div className="flex min-h-screen bg-cream">
+    <div className="flex min-h-screen flex-col bg-cream md:flex-row">
       <Sidebar
         projects={projects}
         activeView={activeView}
@@ -265,15 +271,17 @@ export default function TodoApp() {
         onError={showError}
       />
 
-      <main className="flex flex-1 flex-col overflow-hidden">
-        <header className="border-b border-stone-200 bg-white/80 px-6 py-5 backdrop-blur-sm">
-          <h2 className="text-xl font-semibold text-stone-800">{viewTitle}</h2>
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="border-b border-stone-200 bg-white/80 px-4 py-4 backdrop-blur-sm sm:px-6 sm:py-5">
+          <h2 className="break-words text-xl font-semibold text-stone-800">
+            {viewTitle}
+          </h2>
           <p className="mt-0.5 text-sm text-stone-500">
             {filteredTasks.length} công việc
           </p>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="mx-auto max-w-2xl space-y-6">
             <TaskForm onSubmit={handleAddTask} isSubmitting={isSubmitting} />
 

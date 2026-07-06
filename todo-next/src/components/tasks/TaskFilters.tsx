@@ -22,9 +22,9 @@ export default function TaskFilters({
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
         placeholder="Tìm kiếm công việc..."
-        className="flex-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-stone-800 placeholder:text-stone-400 focus:border-earth-500 focus:outline-none focus:ring-2 focus:ring-earth-500/20"
+        className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm text-stone-800 placeholder:text-stone-400 focus:border-earth-500 focus:outline-none focus:ring-2 focus:ring-earth-500/20"
       />
-      <div className="flex rounded-lg border border-stone-300 bg-white p-0.5">
+      <div className="grid grid-cols-3 rounded-lg border border-stone-300 bg-white p-0.5 sm:flex">
         {(
           [
             { value: "all", label: "Tất cả" },
@@ -36,7 +36,7 @@ export default function TaskFilters({
             key={value}
             type="button"
             onClick={() => onStatusFilterChange(value)}
-            className={`rounded-md px-3 py-1.5 text-sm transition ${
+            className={`rounded-md px-2 py-1.5 text-sm transition sm:px-3 ${
               statusFilter === value
                 ? "bg-earth-600 text-white"
                 : "text-stone-600 hover:bg-stone-50"
