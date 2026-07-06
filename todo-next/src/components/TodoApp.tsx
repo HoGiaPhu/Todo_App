@@ -1,18 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import AuthScreen from "@/components/AuthScreen";
 import Sidebar from "@/components/layout/Sidebar";
 import TaskFilters, { type StatusFilter } from "@/components/tasks/TaskFilters";
 import TaskForm from "@/components/tasks/TaskForm";
 import TaskList, { type TaskListState } from "@/components/tasks/TaskList";
 import AlertBanner from "@/components/ui/AlertBanner";
-import { useGuestUser } from "@/hooks/useGuestUser";
+import { useAuthUser } from "@/hooks/useAuthUser";
 import { getFirestoreErrorMessage } from "@/lib/errors";
 import {
   validateDueDate,
   validatePriority,
   validateTitle,
 } from "@/lib/validation";
+import { clearAccountSession } from "@/services/accountService";
 import {
   createProject,
   deleteProject,
@@ -29,7 +31,8 @@ import type { Project, Task } from "@/types";
 type PendingAction = "toggle" | "delete";
 
 export default function TodoApp() {
-  const userId = useGuestUser();
+  const { user, isAuthLoading } = useAuthUser();
+  const userId = user?.uid;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -37,6 +40,7 @@ export default function TodoApp() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingActions, setPendingActions] = useState<
     Record<string, PendingAction>
@@ -47,7 +51,23 @@ export default function TodoApp() {
   }, []);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      queueMicrotask(() => {
+        setTasks([]);
+        setProjects([]);
+        setActiveView(null);
+        setIsLoading(true);
+      });
+      return;
+    }
+
+    queueMicrotask(() => {
+      setTasks([]);
+      setProjects([]);
+      setActiveView(null);
+      setIsLoading(true);
+      setError(null);
+    });
 
     const unsubTasks = subscribeTasks(
       userId,
@@ -248,12 +268,28 @@ export default function TodoApp() {
     [tasks, activeView, showError]
   );
 
-  if (!userId) {
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    setError(null);
+    try {
+      clearAccountSession();
+    } catch (err) {
+      showError(err);
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
+  if (isAuthLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-cream">
-        <p className="text-stone-500">Đang khởi tạo...</p>
+        <p className="text-stone-500">Đang kiểm tra tài khoản...</p>
       </div>
     );
+  }
+
+  if (!user) {
+    return <AuthScreen />;
   }
 
   return (
@@ -273,12 +309,30 @@ export default function TodoApp() {
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="border-b border-stone-200 bg-white/80 px-4 py-4 backdrop-blur-sm sm:px-6 sm:py-5">
-          <h2 className="break-words text-xl font-semibold text-stone-800">
-            {viewTitle}
-          </h2>
-          <p className="mt-0.5 text-sm text-stone-500">
-            {filteredTasks.length} công việc
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h2 className="break-words text-xl font-semibold text-stone-800">
+                {viewTitle}
+              </h2>
+              <p className="mt-0.5 text-sm text-stone-500">
+                {filteredTasks.length} công việc
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:items-end">
+              <p className="max-w-full truncate text-sm text-stone-500">
+                {user.displayName}
+              </p>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={isSigningOut}
+                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 transition hover:bg-stone-50 disabled:opacity-50"
+              >
+                {isSigningOut ? "Đang đăng xuất..." : "Đăng xuất"}
+              </button>
+            </div>
+          </div>
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">

@@ -2,8 +2,18 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // DEV ONLY — thay bằng rules có Auth trước khi deploy production
-    match /{document=**} {
+    // Demo rules for the recruitment test. The app stores a lightweight
+    // username/password-hash account in Firestore instead of Firebase Auth.
+    match /accounts/{username} {
+      allow read, create: if true;
+      allow update, delete: if false;
+    }
+
+    match /tasks/{taskId} {
+      allow read, write: if true;
+    }
+
+    match /projects/{projectId} {
       allow read, write: if true;
     }
   }
