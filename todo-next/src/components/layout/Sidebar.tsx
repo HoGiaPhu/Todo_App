@@ -1,0 +1,155 @@
+"use client";
+
+import { useState } from "react";
+import { validateProjectName } from "@/lib/validation";
+import type { Project } from "@/types";
+
+interface SidebarProps {
+  projects: Project[];
+  activeView: string | null;
+  onViewChange: (view: string | null) => void;
+  onAddProject: (name: string) => Promise<void>;
+  onDeleteProject: (id: string) => void;
+  taskCounts: { inbox: number; byProject: Record<string, number> };
+}
+
+export default function Sidebar({
+  projects,
+  activeView,
+  onViewChange,
+  onAddProject,
+  onDeleteProject,
+  taskCounts,
+}: SidebarProps) {
+  const [isAdding, setIsAdding] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleAddProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validationError = validateProjectName(projectName);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await onAddProject(projectName);
+      setProjectName("");
+      setIsAdding(false);
+      setError(null);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <aside className="flex w-full shrink-0 flex-col border-r border-stone-200 bg-stone-50 md:w-64">
+      <div className="border-b border-stone-200 p-5">
+        <h1 className="text-lg font-semibold text-stone-800">Todo List</h1>
+        <p className="mt-0.5 text-xs text-stone-500">Quản lý công việc</p>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto p-3">
+        <button
+          type="button"
+          onClick={() => onViewChange(null)}
+          className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+            activeView === null
+              ? "bg-earth-100 text-earth-800 font-medium"
+              : "text-stone-700 hover:bg-stone-100"
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <span className="text-base">📥</span>
+            Inbox
+          </span>
+          <span className="text-xs text-stone-400">{taskCounts.inbox}</span>
+        </button>
+
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between px-3">
+            <span className="text-xs font-medium uppercase tracking-wide text-stone-400">
+              Dự án
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsAdding(!isAdding)}
+              className="text-xs text-earth-600 hover:text-earth-700"
+            >
+              {isAdding ? "Đóng" : "+ Thêm"}
+            </button>
+          </div>
+
+          {isAdding && (
+            <form onSubmit={handleAddProject} className="mb-2 space-y-2 px-3">
+              <input
+                type="text"
+                value={projectName}
+                onChange={(e) => {
+                  setProjectName(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="Tên dự án..."
+                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-earth-500 focus:outline-none"
+                disabled={isSubmitting}
+                autoFocus
+              />
+              {error && <p className="text-xs text-priority-1">{error}</p>}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full rounded-lg bg-earth-600 py-1.5 text-sm text-white hover:bg-earth-700 disabled:opacity-50"
+              >
+                Tạo dự án
+              </button>
+            </form>
+          )}
+
+          <ul className="space-y-0.5">
+            {projects.map((project) => (
+              <li key={project.id} className="group flex items-center">
+                <button
+                  type="button"
+                  onClick={() => onViewChange(project.id)}
+                  className={`flex flex-1 items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                    activeView === project.id
+                      ? "bg-earth-100 text-earth-800 font-medium"
+                      : "text-stone-700 hover:bg-stone-100"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: project.color ?? "#8b7355" }}
+                    />
+                    <span className="truncate">{project.name}</span>
+                  </span>
+                  <span className="ml-2 text-xs text-stone-400">
+                    {taskCounts.byProject[project.id] ?? 0}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      window.confirm(`Xoá dự án "${project.name}"? Công việc sẽ chuyển về Inbox.`)
+                    ) {
+                      onDeleteProject(project.id);
+                    }
+                  }}
+                  className="mr-1 rounded px-1.5 py-1 text-xs text-stone-400 opacity-0 transition hover:bg-red-50 hover:text-priority-1 group-hover:opacity-100"
+                  aria-label={`Xoá ${project.name}`}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </nav>
+    </aside>
+  );
+}
