@@ -92,17 +92,22 @@ export async function deleteTask(taskId: string): Promise<void> {
 
 export function subscribeTasks(
   userId: string,
-  callback: (tasks: Task[]) => void
+  callback: (tasks: Task[]) => void,
+  onError?: (error: Error) => void
 ): Unsubscribe {
   const q = query(
     collection(db, COLLECTIONS.tasks),
     where("userId", "==", userId)
   );
 
-  return onSnapshot(q, (snapshot) => {
-    const tasks = snapshot.docs
-      .map((d) => mapTask(d.id, d.data()))
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    callback(tasks);
-  });
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const tasks = snapshot.docs
+        .map((d) => mapTask(d.id, d.data()))
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      callback(tasks);
+    },
+    (error) => onError?.(error)
+  );
 }

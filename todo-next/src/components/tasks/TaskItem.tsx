@@ -7,6 +7,7 @@ import type { Task } from "@/types";
 
 interface TaskItemProps {
   task: Task;
+  pendingAction?: "toggle" | "delete";
   onToggle: (id: string, completed: boolean) => void;
   onUpdate: (id: string, data: Partial<Task>) => Promise<void>;
   onDelete: (id: string) => void;
@@ -23,6 +24,7 @@ function formatDueDate(date: Date | null | undefined): string {
 
 export default function TaskItem({
   task,
+  pendingAction,
   onToggle,
   onUpdate,
   onDelete,
@@ -37,14 +39,21 @@ export default function TaskItem({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  const isBusy = !!pendingAction || isSaving;
+
   const handleSave = async () => {
     const validationError = validateTitle(title);
     if (validationError) {
       setError(validationError);
       return;
     }
+    if (!dueDate) {
+      setError("Vui lòng chọn ngày hết hạn");
+      return;
+    }
 
     setIsSaving(true);
+    setError(null);
     try {
       await onUpdate(task.id, {
         title,
@@ -53,7 +62,10 @@ export default function TaskItem({
         dueDate: dueDate ? new Date(dueDate) : null,
       });
       setIsEditing(false);
-      setError(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Không thể lưu thay đổi"
+      );
     } finally {
       setIsSaving(false);
     }
@@ -68,27 +80,47 @@ export default function TaskItem({
     setError(null);
   };
 
+  const handleDelete = () => {
+    if (isBusy) return;
+    if (window.confirm("Xoá công việc này?")) onDelete(task.id);
+  };
+
   return (
     <li
       className={`group rounded-xl border border-stone-200 bg-white p-4 transition hover:border-stone-300 hover:shadow-sm ${
         task.completed ? "opacity-60" : ""
-      }`}
+      } ${pendingAction === "delete" ? "pointer-events-none opacity-40" : ""}`}
     >
       <div className="flex items-start gap-3">
         <button
           type="button"
           onClick={() => onToggle(task.id, !task.completed)}
-          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+          disabled={isBusy}
+          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition disabled:cursor-not-allowed disabled:opacity-50 ${
             task.completed
               ? "border-moss-500 bg-moss-500 text-white"
               : "border-stone-300 hover:border-moss-500"
           }`}
           aria-label={task.completed ? "Đánh dấu chưa xong" : "Hoàn thành"}
         >
-          {task.completed && (
-            <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
+          {pendingAction === "toggle" ? (
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-stone-300" />
+          ) : (
+            task.completed && (
+              <svg
+                className="h-3 w-3"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={3}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+            )
           )}
         </button>
 
@@ -98,8 +130,12 @@ export default function TaskItem({
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (error) setError(null);
+                }}
                 className="w-full rounded-lg border border-stone-300 px-3 py-2 text-stone-800 focus:border-earth-500 focus:outline-none"
+                disabled={isSaving}
               />
               <textarea
                 value={description}
@@ -107,6 +143,7 @@ export default function TaskItem({
                 placeholder="Mô tả (tuỳ chọn)"
                 rows={2}
                 className="w-full resize-none rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 focus:border-earth-500 focus:outline-none"
+                disabled={isSaving}
               />
               <div className="flex flex-wrap gap-2">
                 <select
@@ -115,6 +152,7 @@ export default function TaskItem({
                     setPriority(Number(e.target.value) as Task["priority"])
                   }
                   className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+                  disabled={isSaving}
                 >
                   <option value={1}>Ưu tiên 1</option>
                   <option value={2}>Ưu tiên 2</option>
@@ -126,6 +164,7 @@ export default function TaskItem({
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+                  disabled={isSaving}
                 />
               </div>
               {error && <p className="text-sm text-priority-1">{error}</p>}
@@ -136,12 +175,13 @@ export default function TaskItem({
                   disabled={isSaving}
                   className="rounded-lg bg-earth-600 px-3 py-1.5 text-sm text-white hover:bg-earth-700 disabled:opacity-50"
                 >
-                  Lưu
+                  {isSaving ? "Đang lưu..." : "Lưu"}
                 </button>
                 <button
                   type="button"
                   onClick={handleCancel}
-                  className="rounded-lg px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100"
+                  disabled={isSaving}
+                  className="rounded-lg px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100 disabled:opacity-50"
                 >
                   Huỷ
                 </button>
@@ -172,22 +212,22 @@ export default function TaskItem({
         </div>
 
         {!isEditing && (
-          <div className="flex shrink-0 gap-1 opacity-0 transition group-hover:opacity-100">
+          <div className="flex shrink-0 gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100">
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="rounded-lg px-2 py-1 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700"
+              disabled={isBusy}
+              className="rounded-lg px-2 py-1 text-xs text-stone-500 hover:bg-stone-100 hover:text-stone-700 disabled:opacity-50"
             >
               Sửa
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm("Xoá công việc này?")) onDelete(task.id);
-              }}
-              className="rounded-lg px-2 py-1 text-xs text-priority-1 hover:bg-red-50"
+              onClick={handleDelete}
+              disabled={isBusy}
+              className="rounded-lg px-2 py-1 text-xs text-priority-1 hover:bg-red-50 disabled:opacity-50"
             >
-              Xoá
+              {pendingAction === "delete" ? "..." : "Xoá"}
             </button>
           </div>
         )}

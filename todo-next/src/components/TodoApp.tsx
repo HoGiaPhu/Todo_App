@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Sidebar from "@/components/layout/Sidebar";
 import TaskFilters, { type StatusFilter } from "@/components/tasks/TaskFilters";
 import TaskForm from "@/components/tasks/TaskForm";
-import TaskList from "@/components/tasks/TaskList";
+import TaskList, { type TaskListState } from "@/components/tasks/TaskList";
+import AlertBanner from "@/components/ui/AlertBanner";
 import { useGuestUser } from "@/hooks/useGuestUser";
+import { getFirestoreErrorMessage } from "@/lib/errors";
 import { validatePriority, validateTitle } from "@/lib/validation";
 import {
   createProject,
@@ -20,6 +22,8 @@ import {
 } from "@/services/taskService";
 import type { Project, Task } from "@/types";
 
+type PendingAction = "toggle" | "delete";
+
 export default function TodoApp() {
   const userId = useGuestUser();
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -30,22 +34,66 @@ export default function TodoApp() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingActions, setPendingActions] = useState<
+    Record<string, PendingAction>
+  >({});
+
+  const showError = useCallback((err: unknown) => {
+    setError(getFirestoreErrorMessage(err));
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
 
-    const unsubTasks = subscribeTasks(userId, (data) => {
-      setTasks(data);
-      setIsLoading(false);
-    });
+    setIsLoading(true);
 
-    const unsubProjects = subscribeProjects(userId, setProjects);
+    const unsubTasks = subscribeTasks(
+      userId,
+      (data) => {
+        setTasks(data);
+        setIsLoading(false);
+      },
+      (err) => {
+        showError(err);
+        setIsLoading(false);
+      }
+    );
+
+    const unsubProjects = subscribeProjects(userId, setProjects, showError);
 
     return () => {
       unsubTasks();
       unsubProjects();
     };
-  }, [userId]);
+  }, [userId, showError]);
+
+  const viewTasks = useMemo(() => {
+    return tasks.filter((task) =>
+      activeView === null ? !task.projectId : task.projectId === activeView
+    );
+  }, [tasks, activeView]);
+
+  const filteredTasks = useMemo(() => {
+    return viewTasks.filter((task) => {
+      const matchesSearch = task.title
+        .toLowerCase()
+        .includes(search.toLowerCase().trim());
+
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "active" && !task.completed) ||
+        (statusFilter === "completed" && task.completed);
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [viewTasks, search, statusFilter]);
+
+  const listState = useMemo((): TaskListState => {
+    if (isLoading) return "loading";
+    if (viewTasks.length === 0) return "empty";
+    if (filteredTasks.length === 0) return "no-results";
+    return "list";
+  }, [isLoading, viewTasks.length, filteredTasks.length]);
 
   const taskCounts = useMemo(() => {
     const byProject: Record<string, number> = {};
@@ -64,30 +112,25 @@ export default function TodoApp() {
     return { inbox, byProject };
   }, [tasks]);
 
-  const filteredTasks = useMemo(() => {
-    return tasks.filter((task) => {
-      const matchesView =
-        activeView === null
-          ? !task.projectId
-          : task.projectId === activeView;
-
-      const matchesSearch = task.title
-        .toLowerCase()
-        .includes(search.toLowerCase().trim());
-
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && !task.completed) ||
-        (statusFilter === "completed" && task.completed);
-
-      return matchesView && matchesSearch && matchesStatus;
-    });
-  }, [tasks, activeView, search, statusFilter]);
-
   const viewTitle = useMemo(() => {
     if (activeView === null) return "Inbox";
     return projects.find((p) => p.id === activeView)?.name ?? "Dự án";
   }, [activeView, projects]);
+
+  const setTaskPending = useCallback(
+    (taskId: string, action: PendingAction | null) => {
+      setPendingActions((prev) => {
+        const next = { ...prev };
+        if (action) {
+          next[taskId] = action;
+        } else {
+          delete next[taskId];
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const handleAddTask = useCallback(
     async (data: {
@@ -118,37 +161,60 @@ export default function TodoApp() {
           userId,
         });
       } catch (err) {
-        setError("Không thể thêm công việc. Kiểm tra kết nối Firestore.");
-        console.error(err);
+        showError(err);
       } finally {
         setIsSubmitting(false);
       }
     },
-    [userId, activeView]
+    [userId, activeView, showError]
   );
 
-  const handleToggle = useCallback(async (id: string, completed: boolean) => {
-    try {
-      await updateTask(id, { completed });
-    } catch (err) {
-      console.error(err);
-    }
-  }, []);
+  const handleToggle = useCallback(
+    async (id: string, completed: boolean) => {
+      if (pendingActions[id]) return;
+
+      setTaskPending(id, "toggle");
+      setError(null);
+      try {
+        await updateTask(id, { completed });
+      } catch (err) {
+        showError(err);
+      } finally {
+        setTaskPending(id, null);
+      }
+    },
+    [pendingActions, setTaskPending, showError]
+  );
 
   const handleUpdate = useCallback(
     async (id: string, data: Partial<Task>) => {
+      if (data.title !== undefined) {
+        const validationError = validateTitle(data.title);
+        if (validationError) {
+          throw new Error(validationError);
+        }
+      }
       await updateTask(id, data);
     },
     []
   );
 
-  const handleDelete = useCallback(async (id: string) => {
-    try {
-      await deleteTask(id);
-    } catch (err) {
-      console.error(err);
-    }
-  }, []);
+  const handleDelete = useCallback(
+    async (id: string) => {
+      if (pendingActions[id]) return;
+
+      setTaskPending(id, "delete");
+      setError(null);
+      try {
+        await deleteTask(id);
+      } catch (err) {
+        showError(err);
+      } finally {
+        setTaskPending(id, null);
+      }
+    },
+    [pendingActions, setTaskPending, showError]
+  );
 
   const handleAddProject = useCallback(
     async (name: string) => {
@@ -160,14 +226,20 @@ export default function TodoApp() {
 
   const handleDeleteProject = useCallback(
     async (projectId: string) => {
-      const projectTasks = tasks.filter((t) => t.projectId === projectId);
-      await Promise.all(
-        projectTasks.map((t) => updateTask(t.id, { projectId: undefined }))
-      );
-      await deleteProject(projectId);
-      if (activeView === projectId) setActiveView(null);
+      setError(null);
+      try {
+        const projectTasks = tasks.filter((t) => t.projectId === projectId);
+        await Promise.all(
+          projectTasks.map((t) => updateTask(t.id, { projectId: undefined }))
+        );
+        await deleteProject(projectId);
+        if (activeView === projectId) setActiveView(null);
+      } catch (err) {
+        showError(err);
+        throw err;
+      }
     },
-    [tasks, activeView]
+    [tasks, activeView, showError]
   );
 
   if (!userId) {
@@ -183,10 +255,14 @@ export default function TodoApp() {
       <Sidebar
         projects={projects}
         activeView={activeView}
-        onViewChange={setActiveView}
+        onViewChange={(view) => {
+          setActiveView(view);
+          setError(null);
+        }}
         onAddProject={handleAddProject}
         onDeleteProject={handleDeleteProject}
         taskCounts={taskCounts}
+        onError={showError}
       />
 
       <main className="flex flex-1 flex-col overflow-hidden">
@@ -202,9 +278,7 @@ export default function TodoApp() {
             <TaskForm onSubmit={handleAddTask} isSubmitting={isSubmitting} />
 
             {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-priority-1">
-                {error}
-              </div>
+              <AlertBanner message={error} onDismiss={() => setError(null)} />
             )}
 
             <TaskFilters
@@ -216,10 +290,11 @@ export default function TodoApp() {
 
             <TaskList
               tasks={filteredTasks}
+              listState={listState}
+              pendingActions={pendingActions}
               onToggle={handleToggle}
               onUpdate={handleUpdate}
               onDelete={handleDelete}
-              isLoading={isLoading}
             />
           </div>
         </div>

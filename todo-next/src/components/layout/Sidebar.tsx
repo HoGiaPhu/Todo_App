@@ -9,7 +9,8 @@ interface SidebarProps {
   activeView: string | null;
   onViewChange: (view: string | null) => void;
   onAddProject: (name: string) => Promise<void>;
-  onDeleteProject: (id: string) => void;
+  onDeleteProject: (id: string) => Promise<void>;
+  onError?: (error: unknown) => void;
   taskCounts: { inbox: number; byProject: Record<string, number> };
 }
 
@@ -19,12 +20,14 @@ export default function Sidebar({
   onViewChange,
   onAddProject,
   onDeleteProject,
+  onError,
   taskCounts,
 }: SidebarProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const handleAddProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,13 +38,38 @@ export default function Sidebar({
     }
 
     setIsSubmitting(true);
+    setError(null);
     try {
       await onAddProject(projectName);
       setProjectName("");
       setIsAdding(false);
-      setError(null);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Không thể tạo dự án";
+      setError(message);
+      onError?.(err);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteProject = async (projectId: string, projectName: string) => {
+    if (deletingId) return;
+    if (
+      !window.confirm(
+        `Xoá dự án "${projectName}"? Công việc sẽ chuyển về Inbox.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(projectId);
+    try {
+      await onDeleteProject(projectId);
+    } catch {
+      // Lỗi đã được xử lý ở TodoApp qua onError
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -133,17 +161,12 @@ export default function Sidebar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(`Xoá dự án "${project.name}"? Công việc sẽ chuyển về Inbox.`)
-                    ) {
-                      onDeleteProject(project.id);
-                    }
-                  }}
-                  className="mr-1 rounded px-1.5 py-1 text-xs text-stone-400 opacity-0 transition hover:bg-red-50 hover:text-priority-1 group-hover:opacity-100"
+                  onClick={() => handleDeleteProject(project.id, project.name)}
+                  disabled={deletingId === project.id}
+                  className="mr-1 rounded px-1.5 py-1 text-xs text-stone-400 opacity-100 transition hover:bg-red-50 hover:text-priority-1 disabled:opacity-50 md:opacity-0 md:group-hover:opacity-100"
                   aria-label={`Xoá ${project.name}`}
                 >
-                  ×
+                  {deletingId === project.id ? "..." : "×"}
                 </button>
               </li>
             ))}

@@ -27,6 +27,10 @@ export default function TaskForm({ onSubmit, isSubmitting }: TaskFormProps) {
       setError(validationError);
       return;
     }
+    if (!dueDate) {
+      setError("Vui lòng chọn ngày hết hạn");
+      return;
+    }
 
     setError(null);
     await onSubmit({ title, priority, dueDate });
